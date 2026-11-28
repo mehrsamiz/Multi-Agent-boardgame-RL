@@ -3,6 +3,7 @@
 import argparse
 import atexit
 import importlib
+import importlib.util
 import json
 import os
 import pickle
@@ -16,7 +17,7 @@ from io import BytesIO, StringIO
 from itertools import combinations
 from math import log, sqrt
 from pathlib import Path
-from statistics import mean
+from statistics import mean, quantiles
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from types import ModuleType
@@ -38,6 +39,9 @@ Q_FILES = {
 }
 OFFLINE_AGENT = "agents.generic_offline_training"
 OFFLINE_WEIGHTS = Path("data/ga_weights.json")
+CHECKPOINT_FILES = {**Q_FILES, OFFLINE_AGENT: OFFLINE_WEIGHTS}
+PHASE1_AGENTS = ("phase1_minimax", "phase1_heuristic")
+BOOTSTRAP_REPLICATES = 5_000
 HOUSE_CARDS = {
     "Stark": "Arya Bran Catelyn Eddard Lyanna Rickon Robb Sansa",
     "Greyjoy": "Aeron Asha Balon Euron Rodrik Theon Victarion",
@@ -73,14 +77,44 @@ def temporary_cwd(path):
         os.chdir(original)
 
 
-def load_agent(name, checkpoint):
-    # Persistent agents automatically load on import and register a save hook.
-    if Q_FILES.get(name):
-        with TemporaryDirectory() as temp, temporary_cwd(temp), redirect_stdout(StringIO()):
-            module = importlib.import_module(name)
-        atexit.unregister(module.save_q_table)
+def load_phase1_agent(name, path):
+    content = path.read_bytes()
+    source = ModuleType("phase1_source")
+    exec(compile(content, str(path), "exec"), vars(source))
+    if name == "phase1_minimax":
+        board_move = source.get_move
     else:
-        module = importlib.import_module(name)
+        def board_move(cards, active, opponent):
+            stage = source.determine_game_stage(cards, active, opponent)
+            return max(source.get_valid_moves(cards), key=lambda move: source.evaluate_move(
+                cards, move, active, opponent, stage
+            ))
+
+    random_policy = importlib.import_module("random_agent")
+    agent = ModuleType(name)
+
+    def get_move(cards, active, opponent, companions, choose_companion):
+        if choose_companion:
+            return random_policy.get_move(cards, active, opponent, companions, True)
+        return board_move(cards, active, opponent)
+
+    agent.get_move = get_move
+    return agent, dict(module=name, policy="Phase 1 Minimax" if name == "phase1_minimax" else "Phase 1 heuristic",
+                       source_file=path.name, source_sha256=sha256(content).hexdigest(), companion_policy="random_agent")
+
+
+def load_agent(name, checkpoint, phase1_path=None):
+    if name in PHASE1_AGENTS:
+        return load_phase1_agent(name, phase1_path)
+
+    # Give each policy its own globals, even when two policies use the same module.
+    spec = importlib.util.find_spec(name)
+    module = importlib.util.module_from_spec(spec)
+    # Import in an empty directory so default files are only loaded through this runner.
+    with TemporaryDirectory() as temp, temporary_cwd(temp), redirect_stdout(StringIO()):
+        spec.loader.exec_module(module)
+    if Q_FILES.get(name):
+        atexit.unregister(module.save_q_table)
 
     metadata = {"module": name, "policy": "repository default"}
     content = checkpoint.read_bytes() if checkpoint else None
@@ -209,17 +243,25 @@ def result_score(game, name):
     return 0.5 if winner is None else float(game["seats"][winner] == name)
 
 
-def interval(paired_scores):
+def interval(paired_scores, method):
     if len(paired_scores) < 2:
-        return None
+        return None, None
+    if method == "bootstrap" and len(set(paired_scores)) > 1:
+        rng = random.Random(0)
+        count = len(paired_scores)
+        estimates = [sum(rng.choices(paired_scores, k=count)) / count for _ in range(BOOTSTRAP_REPLICATES)]
+        percentiles = quantiles(estimates, n=40, method="inclusive")
+        return [percentiles[0], percentiles[-1]], "bootstrap"
+
+    # A bootstrap sample with no variation would give a zero-width interval.
     # Hoeffding's bound treats each independently generated board as one
     # observation in [0, 1]. The two mirrored games are paired within a board.
     center = mean(paired_scores)
     radius = sqrt(log(2 / 0.05) / (2 * len(paired_scores)))
-    return [max(0.0, center - radius), min(1.0, center + radius)]
+    return [max(0.0, center - radius), min(1.0, center + radius)], "hoeffding"
 
 
-def summarize(games, name, paired=True):
+def summarize(games, name, method):
     scores = [result_score(game, name) for game in games]
     wins = Counter(scores)
     margins = []
@@ -239,47 +281,81 @@ def summarize(games, name, paired=True):
                 mean_banner_margin=mean(margins) if margins else None,
                 mean_decision_ms=1000 * seconds / counts["calls"] if counts["calls"] else None,
                 **counts)
-    if paired:
-        paired_scores = [mean(scores[i:i + 2]) for i in range(0, len(scores), 2)]
-        summary["score_rate_ci95"] = interval(paired_scores)
+    paired_scores = [mean(scores[i:i + 2]) for i in range(0, len(scores), 2)]
+    summary["score_rate_ci95"], summary["score_rate_ci95_method"] = interval(paired_scores, method)
     return summary
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
-        "Without --agent, includes all six agents. The online genetic agent is slow. "
-        "Q-tables are evaluated greedily with learning disabled and use an empty table if a checkpoint is missing."
+        "Without --agent, includes the six repository agents. The online genetic agent is slow. "
+        "Q-tables are evaluated greedily with learning disabled."
     ))
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent,
                         help="repository root, defaults to the directory containing this script")
     parser.add_argument("--boards", type=int, default=10, help="boards per matchup, each played twice")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--agent", action="append", choices=AGENTS, help="repeat to select a subset")
-    parser.add_argument("--checkpoint", action="append", default=[], metavar="MODULE=FILE",
-                        help="Q-table pickle or offline heuristic JSON, repeat for each agent")
+    parser.add_argument("--agent", action="append", metavar="[LABEL=]MODULE",
+                        help=f"repeat to select from {', '.join((*AGENTS, *PHASE1_AGENTS))}")
+    parser.add_argument("--checkpoint", action="append", default=[], metavar="LABEL=FILE",
+                        help="Q-table pickle or offline heuristic JSON. The label defaults to the module name.")
+    parser.add_argument("--untrained", action="append", default=[], metavar="LABEL",
+                        help="ignore saved files and use an empty table or default offline weights for this agent")
+    parser.add_argument("--require-checkpoints", action="store_true",
+                        help="require saved weights or a nonempty Q-table for every eligible agent without --untrained")
+    parser.add_argument("--phase1-agent", type=Path, metavar="FILE",
+                        help="path to my_agent.py from the Phase 1 repository for either Phase 1 baseline")
+    parser.add_argument("--ci", choices=("hoeffding", "bootstrap"), default="hoeffding",
+                        help="95%% interval method across paired board scores (default: %(default)s)")
     parser.add_argument("--json", type=Path, help="write a full report with one record per game")
     args = parser.parse_args()
-    names = args.agent or AGENTS
-    if args.boards < 1 or len(names) < 2 or len(set(names)) != len(names):
-        parser.error("choose at least two distinct agents and at least one board")
+    modules = {}
+    for spec in args.agent or AGENTS:
+        label, sep, module = spec.partition("=")
+        module = module if sep else label
+        if not label.strip() or label in modules or module not in (*AGENTS, *PHASE1_AGENTS):
+            parser.error(f"invalid agent or duplicate label {spec!r}")
+        modules[label] = module
+    if args.boards < 1 or len(modules) < 2:
+        parser.error("choose at least two distinct agent labels and at least one board")
+
+    untrained = set(args.untrained)
+    for label in untrained:
+        if modules.get(label) not in CHECKPOINT_FILES:
+            parser.error(f"--untrained requires a selected checkpoint-capable label: {label!r}")
+    phase1_path = args.phase1_agent.resolve() if args.phase1_agent else None
+    if any(module in PHASE1_AGENTS for module in modules.values()) and not (phase1_path and phase1_path.is_file()):
+        parser.error("Phase 1 policies require --phase1-agent pointing to the original my_agent.py")
 
     repo = args.repo.resolve()
     if not (repo / "main.py").is_file():
         parser.error("specify a repository root containing main.py with --repo")
-    checkpoints = {}
+    supplied = {}
     for spec in args.checkpoint:
-        name, sep, filename = spec.partition("=")
-        if not sep or name not in names or name not in (*Q_FILES, OFFLINE_AGENT) or name in checkpoints:
+        label, sep, filename = spec.partition("=")
+        if not sep or modules.get(label) not in CHECKPOINT_FILES or label in supplied or label in untrained:
             parser.error(f"invalid or duplicate checkpoint specification {spec!r}")
         checkpoint = Path(filename).resolve()
         if not checkpoint.is_file():
             parser.error(f"checkpoint file does not exist: {checkpoint}")
-        checkpoints[name] = checkpoint
+        supplied[label] = checkpoint
+
+    checkpoints = {}
+    for label, module in modules.items():
+        if module not in CHECKPOINT_FILES or label in untrained:
+            continue
+        default = CHECKPOINT_FILES[module]
+        checkpoint = supplied.get(label) or (repo / default if default else None)
+        if checkpoint is not None and checkpoint.is_file():
+            checkpoints[label] = checkpoint
+        elif args.require_checkpoints:
+            parser.error(f"missing checkpoint for {label!r}. Supply --checkpoint {label}=FILE.")
 
     manifest = repo / "assets" / "characters.json"
-    defaults = {**Q_FILES, OFFLINE_AGENT: OFFLINE_WEIGHTS}
     if args.json:
-        protected = {manifest, *checkpoints.values(), *(repo / path for path in defaults.values() if path)}
+        protected = {manifest, *checkpoints.values(), *(repo / path for path in CHECKPOINT_FILES.values() if path)}
+        if phase1_path:
+            protected.add(phase1_path)
         if args.json.resolve() in {path.resolve() for path in protected}:
             parser.error("choose a report path that differs from the manifest and checkpoint paths")
 
@@ -290,15 +366,13 @@ def main():
     # patch.dict restores the module cache, so retain the imported public game module.
     sys.modules["main"] = engine
     agents, policies = {}, {}
-    with temporary_cwd(repo):
-        for name in names:
-            default = defaults.get(name)
-            checkpoint = checkpoints.get(name) or (repo / default if default else None)
-            if checkpoint is not None and not checkpoint.exists():
-                checkpoint = None
-            agents[name], policies[name] = load_agent(name, checkpoint)
-            print(f"{name}: {policies[name]['policy']}"
-                  + (f" ({policies[name]['q_entries']} entries)" if name in Q_FILES else ""), flush=True)
+    for label, module in modules.items():
+        agents[label], policies[label] = load_agent(module, checkpoints.get(label), phase1_path)
+        policy = policies[label]
+        if args.require_checkpoints and module in Q_FILES and label not in untrained and not policy["q_entries"]:
+            parser.error(f"checkpoint for {label!r} contains an empty Q-table")
+        entries = f" ({policy['q_entries']} entries)" if module in Q_FILES else ""
+        print(f"{label}: {policy['policy']}{entries}", flush=True)
 
     source = "repository manifest" if manifest.is_file() else "deck reconstructed from tracked card assets"
     print(f"\n{args.boards} boards per matchup, two seat assignments each. Deck: {source}.", flush=True)
@@ -306,38 +380,25 @@ def main():
     seeds = [(rng.getrandbits(64), rng.getrandbits(64)) for _ in range(args.boards)]
     boards = [starting_board(engine, manifest, board_seed) for board_seed, _ in seeds]
     matchups = []
-    for a, b in combinations(names, 2):
+    for a, b in combinations(modules, 2):
         print(f"Running {a} vs {b} ...", flush=True)
         games = []
         for (board_seed, move_seed), board in zip(seeds, boards):
             for seats in ((a, b), (b, a)):
                 game = play(engine, board, [agents[name] for name in seats], move_seed)
                 games.append(dict(game, seats=seats, board_seed=board_seed, move_seed=move_seed))
-        scores = {name: summarize(games, name) for name in (a, b)}
+        scores = {name: summarize(games, name, args.ci) for name in (a, b)}
         matchups.append(dict(agents=[a, b], scores=scores, games=games))
         result = scores[a]
         ci = result["score_rate_ci95"]
-        ci_text = f" (95% CI {ci[0]:.1%} to {ci[1]:.1%})" if ci else ""
+        ci_text = f" (95% {result['score_rate_ci95_method']} CI {ci[0]:.1%} to {ci[1]:.1%})" if ci else ""
         print(f"{a} vs {b} | {result['wins']}-{result['draws']}-{result['losses']} W-D-L"
               f" | {result['score_rate']:.1%}{ci_text} | mean banner margin {result['mean_banner_margin']}"
               f" | forfeits {result['forfeits']}-{scores[b]['forfeits']}", flush=True)
 
-    print("\nStandings (score = wins + half of draws)")
-    standings = []
-    for name in names:
-        games = [g for matchup in matchups if name in matchup["agents"] for g in matchup["games"]]
-        # All opponents use the same boards, so only matchup estimates get intervals.
-        standings.append(dict(agent=name, **summarize(games, name, paired=False)))
-    standings.sort(key=lambda row: -row["score_rate"])
-    for row in standings:
-        print(f"{row['agent']:35} {row['score_rate']:6.1%}"
-              f"  {row['wins']}-{row['draws']}-{row['losses']}"
-              f"  forfeits={row['forfeits']}  invalid={row['invalid_moves']}")
-
     if args.json:
         report = dict(seed=args.seed, boards_per_matchup=args.boards, board_source=source,
-                      score_interval="95% Hoeffding interval across paired board scores",
-                      policies=policies, standings=standings, matchups=matchups)
+                      requested_score_interval=args.ci, policies=policies, matchups=matchups)
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
