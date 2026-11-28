@@ -164,7 +164,57 @@ To maintain training continuity across independent runs or long tournament phase
 ### Repository Setup
 
 ```bash
-git clone [https://github.com/mehrsamiz/Multi-Agent-boardgame-RL.git](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL.git)
+git clone https://github.com/mehrsamiz/Multi-Agent-boardgame-RL.git
 cd Multi-Agent-boardgame-RL
+```
 
+## Head-to-head benchmark
+
+From the repository root, run `python benchmark_agents.py --boards 1 --json smoke.json`
+to test all six agents. The benchmark runs without Pygame. Install NumPy to include
+the hybrid agent. The online genetic agent evolves weights on each turn and takes
+longer to evaluate. Use `--agent` more than once to select a subset.
+
+For every matchup, the benchmark plays each seeded board twice and swaps who goes
+first. It reports wins, draws, losses, banner margin, decision time, invalid moves,
+and forfeits. Score rate gives one point for a win and half a point for a draw.
+The per-matchup 95% confidence interval treats the two games on each board as a pair.
+`--json` saves the game records, seeds, policy settings, and checkpoint fingerprints.
+
+The benchmark freezes Q-tables and sets epsilon to zero. It automatically loads
+`q_table.pkl` for Exact, `q_learning_table.pkl` for Compact, and
+`data/ga_weights.json` for the offline evolutionary agent when those files exist.
+Use `--checkpoint MODULE=FILE` to supply a different file, or to supply a table
+for Hybrid. Without checkpoint files, Q-learning agents use empty tables and the
+offline agent uses its default weights. When `assets/characters.json` is absent,
+the benchmark reconstructs the deck from the checked-in card roster.
+
+### Baseline results
+
+This run used seed 42 and 100 boards per matchup, for 2,000 games across five agents.
+It used the reconstructed deck, empty Q-tables, and default offline weights.
+Each agent played 800 games. There were zero draws and zero forfeits.
+
+| Agent | Wins | Losses | Score rate |
+| --- | ---: | ---: | ---: |
+| Compact Q-Learning | 532 | 268 | 66.5% |
+| Hybrid Q-Learning | 532 | 268 | 66.5% |
+| Exact Q-Learning | 427 | 373 | 53.4% |
+| Random | 395 | 405 | 49.4% |
+| Offline evolutionary tree | 114 | 686 | 14.2% |
+
+Compact and Hybrid split their head-to-head 100–100. Random beat the offline
+agent's default policy 146–54. A separate one-board smoke test completed all 30
+games across the six agents, including the online genetic agent.
+
+To reproduce the baseline table, run this command from a clean checkout.
+
+```bash
+python benchmark_agents.py --boards 100 --seed 42 \
+  --agent random_agent \
+  --agent agents.q_learning_exact \
+  --agent agents.q_learning_compact \
+  --agent agents.q_learning_hybrid \
+  --agent agents.generic_offline_training \
+  --json baseline-results.json
 ```
