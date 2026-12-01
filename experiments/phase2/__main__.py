@@ -66,6 +66,19 @@ def training_game(engine, board, learner, opponent, seat, move_seed):
     return game
 
 
+def q_checkpoint(learner, episodes, wins):
+    return dict(episodes=episodes, alpha=ALPHA, gamma=GAMMA, win_bonus=WIN_BONUS,
+                exploration=[0.25, 0.05], wins_during_training=wins, table=list(learner.table.items()))
+
+
+def save_checkpoint(run_dir, name, seed, trained):
+    output = run_dir / f"{name}.json"
+    source = "repository manifest" if MANIFEST.is_file() else "reconstructed deck"
+    write_json(output, dict(version=FORMAT_VERSION, agent=name, seed=seed, board_source=source, **trained))
+    print(f"Checkpoint written to {output}", flush=True)
+    return output
+
+
 def train_q(engine, name, random_policy, args):
     learner = QPolicy(engine, HOUSE_SIZES, name, training=True)
     wins = 0
@@ -78,11 +91,13 @@ def train_q(engine, name, random_policy, args):
         game = training_game(engine, board, learner, random_policy, seat, move_seed)
         returns.append(learner.finish(game, seat))
         wins += game["winner"] == seat
-        if (index + 1) % 500 == 0 or index + 1 == args.episodes:
-            print(f"{name}: {index + 1}/{args.episodes} games, {len(learner.table)} entries", flush=True)
-    checkpoint = dict(episodes=args.episodes, alpha=ALPHA, gamma=GAMMA, win_bonus=WIN_BONUS,
-                      exploration=[0.25, 0.05], wins_during_training=wins, table=list(learner.table.items()))
-    return checkpoint, returns
+        episode = index + 1
+        if episode % 500 == 0 or episode == args.episodes:
+            print(f"{name}: {episode}/{args.episodes} games, {len(learner.table)} entries", flush=True)
+        if episode in args.snapshot_at:
+            checkpoint = dict(q_checkpoint(learner, episode, wins), exploration_horizon=args.episodes)
+            save_checkpoint(args.run_dir / f"snapshot-{episode}", name, args.seed, checkpoint)
+    return q_checkpoint(learner, args.episodes, wins), returns
 
 
 def train_offline(engine, random_policy, defaults, args):
@@ -192,6 +207,8 @@ def main():
                              help="directory for checkpoints and the evaluation report")
         command.add_argument("--seed", type=int, default=default_seed)
     train.add_argument("--episodes", type=int, default=3000, help="training games per Q-learning agent")
+    train.add_argument("--snapshot-at", action="append", type=int, default=[], metavar="EPISODE",
+                       help="save an in-progress Q-table in snapshot-EPISODE/; repeat for multiple episodes")
     train.add_argument("--generations", type=int, default=8, help="evolutionary training generations")
     train.add_argument("--fitness-boards", type=int, default=24, help="mirrored boards per evolutionary generation")
     test.add_argument("--boards", type=int, default=500, help="held-out boards per matchup, each played twice")
@@ -202,6 +219,8 @@ def main():
     for field in ("episodes", "generations", "fitness_boards", "boards"):
         if getattr(args, field, 1) < 1:
             parser.error(f"--{field.replace('_', '-')} must be positive")
+    if args.command == "train" and any(not 1 <= step <= args.episodes for step in args.snapshot_at):
+        parser.error("--snapshot-at must be between 1 and --episodes")
     if getattr(args, "phase1_agent", None) and not args.phase1_agent.is_file():
         parser.error(f"Phase 1 source file does not exist: {args.phase1_agent}")
 
@@ -218,14 +237,12 @@ def main():
     for name in args.agent or AGENTS:
         trained, history = (train_offline(engine, random_policy, defaults, args) if name == "offline"
                             else train_q(engine, name, random_policy, args))
-        output = args.run_dir / f"{name}.json"
-        write_json(output, dict(version=FORMAT_VERSION, agent=name, seed=args.seed, board_source=source, **trained))
+        output = save_checkpoint(args.run_dir, name, args.seed, trained)
         metric = "best_training_score" if name == "offline" else "episode_return"
         write_json(args.run_dir / f"{name}-training.json", dict(
             version=FORMAT_VERSION, agent=name, seed=args.seed, metric=metric, values=history,
             checkpoint_sha256=sha256(output.read_bytes()).hexdigest(),
         ))
-        print(f"Checkpoint written to {output}", flush=True)
 
 
 if __name__ == "__main__":

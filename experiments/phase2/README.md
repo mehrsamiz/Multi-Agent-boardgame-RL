@@ -40,11 +40,11 @@ Add `--phase1-agent ../AI-minimax-game-agent/my_agent.py` to include the hand-tu
 ## Training and evaluation
 
 - Exact uses the two sets of owned banners and the move’s board location. Compact uses the two banner counts and whether the candidate move gains a banner. Hybrid adds six move and board features. Compact and Hybrid identify candidate actions by house and cards captured.
-- The three Q-learning agents use the actual change in net banners between their board decisions, including the opponent’s response, plus a bonus or penalty for the official game outcome. They train for 3,000 games each against Random, alternating seats. The offline policy optimizes six heuristic weights over eight generations using mirrored games against Random and official wins as fitness.
+- The three Q-learning agents use the actual change in net banners between their board decisions, including the opponent’s response, plus a bonus or penalty for the official game outcome. They train exclusively against Random for 3,000 games each, alternating seats. The offline policy evolves six weights over eight generations with a population of ten and 24 mirrored training boards per generation. Fitness is the candidate’s score against Random.
 - All four policies learn board moves. They use the seeded Random strategy for companion choices, so opponent comparisons use the same companion strategy.
 - Evaluation freezes the Q-tables and disables epsilon exploration. Checkpoints play each other, their empty-table or built-in-weight reference, and Random. Each matchup uses 500 held-out boards with swapped seats. Training uses even board seeds and evaluation uses odd board seeds. The JSON report records every game and checkpoint hash.
 
-Pass `--phase1-agent PATH` to add the historical hand-tuned opponent. Its source revision and setup are in the [benchmark guide](../../docs/benchmark.md#phase-1-baseline).
+Pass `--phase1-agent PATH` to add the historical hand-tuned opponent, which chooses board moves with a one-ply application of the Phase 1 Minimax agent’s evaluation function. Its source revision and setup are in the [benchmark guide](../../docs/benchmark.md#phase-1-baseline).
 
 An empty experiment Q-table assigns the same value to every legal move and breaks ties uniformly, so it makes the same choices as Random with the same move seeds. The offline reference uses the experiment’s corrected evaluator with the original default coefficients.
 
@@ -71,7 +71,8 @@ python -m experiments.phase2 evaluate --phase1-agent ../AI-minimax-game-agent/my
 Run with Python 3.12.14, training seed `20251201`, and evaluation seed
 `20251202`. Each matchup used 500 mirrored boards, for 18,000 games across
 18 matchups. All games finished without a forfeit. Scores are for the first
-agent in each row. Intervals use a paired bootstrap over board scores.
+agent in each row. The paired bootstrap intervals quantify evaluation-board
+sampling for each fixed checkpoint. Training-seed variation is reported separately.
 
 | Trained agent | Opponent | Wins–draws–losses | Score | 95% CI |
 | --- | --- | ---: | ---: | ---: |
@@ -93,3 +94,65 @@ agent in each row. Intervals use a paired bootstrap over board scores.
 | Compact | Hybrid trained | 492–0–508 | 49.2% | 46.0%–52.2% |
 | Compact | Offline trained | 211–0–789 | 21.1% | 18.5%–23.9% |
 | Hybrid | Offline trained | 176–0–824 | 17.6% | 15.2%–20.1% |
+
+## Sensitivity checks
+
+### Training-seed variation
+
+The reference seed `20251201` and two additional training seeds, `20251203` and
+`20251204`, used the same training settings. All checkpoints were scored on the
+same 500 mirrored boards from evaluation seed `20251202`. The scores across
+these three runs describe observed variation under this training setup. The
+Q-learning agents trained exclusively against Random. These runs leave the
+effect of training against stronger opponents open.
+
+| Trained agent | Opponent | `20251201` | `20251203` | `20251204` | Observed range |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Exact | Random | 49.3% | 51.2% | 49.3% | 49.3–51.2% |
+| Exact | Phase 1 heuristic | 34.5% | 34.2% | 33.3% | 33.3–34.5% |
+| Compact | Random | 68.1% | 67.7% | 67.8% | 67.7–68.1% |
+| Compact | Phase 1 heuristic | 48.6% | 45.4% | 50.8% | 45.4–50.8% |
+| Hybrid | Random | 68.0% | 69.3% | 73.5% | 68.0–73.5% |
+| Hybrid | Phase 1 heuristic | 47.0% | 49.5% | 49.9% | 47.0–49.9% |
+| Offline evolution | Random | 83.4% | 82.0% | 83.2% | 82.0–83.4% |
+| Offline evolution | Phase 1 heuristic | 63.5% | 64.6% | 62.9% | 62.9–64.6% |
+| Compact | Hybrid trained | 49.2% | 48.9% | 40.6% | 40.6–49.2% |
+| Offline evolution | Offline defaults | 54.7% | 49.4% | 50.6% | 49.4–54.7% |
+
+At seed `20251204`, Compact scored 40.6% against Hybrid, with a paired 95%
+evaluation interval of 37.5–43.7%. The near-even reference matchup varied with
+training seed.
+
+To reproduce either additional run, set `--seed` for training and keep the
+default evaluation seed. Use the same pinned Phase 1 source as the reference run.
+
+```bash
+python -m experiments.phase2 train --seed 20251203 --run-dir experiments/phase2/runs/seed-20251203
+python -m experiments.phase2 evaluate --run-dir experiments/phase2/runs/seed-20251203 --phase1-agent ../AI-minimax-game-agent/my_agent.py
+```
+
+### Exact training budget
+
+The budget check takes checkpoints at 3,000, 10,000, and 30,000 games along one
+training trajectory. The snapshots share the training game sequence and the
+30,000-game epsilon schedule. The 3,000-game snapshot therefore represents a
+different training run from the reference Exact checkpoint. Each snapshot uses
+the same 500 mirrored evaluation boards as the reference run.
+
+| Training games | Q-table entries | vs. Random | vs. Phase 1 heuristic |
+| ---: | ---: | ---: | ---: |
+| 3,000 | 16,259 | 50.4% (47.2–53.6%) | 32.6% (29.7–35.6%) |
+| 10,000 | 28,546 | 53.4% (50.3–56.6%) | 36.5% (33.4–39.5%) |
+| 30,000 | 41,567 | 50.2% (47.1–53.3%) | 34.2% (31.2–37.1%) |
+
+Both scores peaked at the 10,000-game checkpoint in this trajectory. At 30,000
+games the table was larger and the score against Random was close to the
+3,000-game result. The cause of Exact’s weaker performance remains open.
+
+```bash
+python -m experiments.phase2 train --agent exact --episodes 30000 --snapshot-at 3000 --snapshot-at 10000 --run-dir experiments/phase2/runs/exact-budget
+python -m experiments.phase2 evaluate --agent exact --run-dir experiments/phase2/runs/exact-budget/snapshot-3000 --phase1-agent ../AI-minimax-game-agent/my_agent.py
+```
+
+For the other checkpoints, set `--run-dir` to `experiments/phase2/runs/exact-budget/snapshot-10000`
+and `experiments/phase2/runs/exact-budget`, respectively.

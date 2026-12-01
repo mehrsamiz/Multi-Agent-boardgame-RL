@@ -69,7 +69,7 @@ a^{\star}_{\mathrm{companion}}
     = \arg\max_{a \in \mathcal{A}_{\mathrm{candidates}}} f_{\mathrm{eval}}(a,\mathbf{w}).
 ```
 
-The legacy offline trainer used 20 candidates, 15 generations, and a mutation probability of 0.15. The follow-up experiment uses a separate, corrected fitness calculation based on official game outcomes.
+The legacy offline trainer used 20 candidates, 15 generations, and a mutation probability of 0.15. The trained follow-up in the main README evolves six weights offline with ten candidates over eight generations and uses a corrected fitness calculation based on official game outcomes. [Reference training protocol](../experiments/phase2/README.md#training-and-evaluation)
 
 ## Original agent comparison
 

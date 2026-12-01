@@ -4,7 +4,7 @@ How much board information does a tabular agent need to play well? This project 
 
 ## Trained results
 
-The reference run evaluated fresh checkpoints over **18,000 held-out games**. Each of the 18 matchups used the same 500 starting boards, with each board played twice and the starting player swapped. Wins count as one point and draws as half. Parentheses show paired 95% bootstrap confidence intervals.
+The reference run evaluated fresh checkpoints over **18,000 held-out games**. Each of the 18 matchups used the same 500 starting boards, with each board played twice and the starting player swapped. Wins count as one point and draws as half. The paired 95% bootstrap intervals describe evaluation-board sampling for the fixed checkpoints. Training-seed variation is measured separately.
 
 | Trained agent | Q-table entries | vs. Random | vs. hand-tuned heuristic |
 | --- | ---: | ---: | ---: |
@@ -13,7 +13,9 @@ The reference run evaluated fresh checkpoints over **18,000 held-out games**. Ea
 | Hybrid Q-learning | 1,765 | 68.0% (65.1–70.8%) | 47.0% (43.8–50.0%) |
 | Offline evolutionary policy | — | 83.4% (81.2–85.4%) | **63.5% (60.6–66.4%)** |
 
-Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results) · [Trained checkpoint bundle](checkpoints/phase2-reference.zip)
+Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. The hand-tuned opponent used one-ply move selection with the evaluation function from the Phase 1 Minimax source. [Full matchup results](experiments/phase2/README.md#reference-run-results) · [Trained checkpoint bundle](checkpoints/phase2-reference.zip)
+
+Across three training seeds, the evolved policy scored 62.9–64.6% against the Phase 1 heuristic. Compact’s head-to-head score against Hybrid ranged from 40.6% to 49.2%. Exact’s scores peaked at 10,000 games in a single 30,000-game training trajectory. [Training-seed and budget checks](experiments/phase2/README.md#sensitivity-checks)
 
 ## Experimental design
 
@@ -24,7 +26,7 @@ Compact used about one third as many table entries as Hybrid and scored 49.2% he
 | Hybrid | Six tactical features, including predicted banner gain, house security, and whether the move clears a house. Uses the same action keys as Compact. |
 | Offline evolutionary | Genetic search over six weights for a one-move lookahead evaluator. |
 
-- **Training.** Each Q-learning agent played 3,000 games against Random, alternating seats and learning from changes in banner margin and the official outcome. The evolutionary policy used eight generations and mirrored games against Random to score candidate weights.
+- **Training.** The Q-learning agents trained exclusively against Random for 3,000 games each, alternating seats and learning from banner margin and the official outcome. The offline genetic algorithm evolved six weights over eight generations with a population of ten, using mirrored games against Random. The original seven-weight, 50-generation heuristic evolved weights during play. [Course-era variants](docs/course-design.md#evolutionary-agents)
 - **Evaluation.** Training and evaluation use disjoint board seeds. Evaluation freezes Q-tables and disables epsilon exploration. All four policies use the same seeded strategy for companion choices, so their learned decisions are on board moves.
 - **Reproducibility.** The headless runner records per-game outcomes, decision times, invalid moves, forfeits, board and action seeds, and checkpoint hashes. [Training protocol and settings](experiments/phase2/README.md)
 
