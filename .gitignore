@@ -6,6 +6,7 @@ __pycache__/
 # Reinforcement Learning binary data and weights (Prevent pushing heavy training tables)
 *.pkl
 *.json
+!assets/characters.json
 !checkpoints/offline-supplied.json
 !agents/*.json   # Exclude configurations inside the agents folder if necessary
 experiments/phase2/runs/

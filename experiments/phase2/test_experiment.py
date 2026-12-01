@@ -21,8 +21,9 @@ class TrainingTests(unittest.TestCase):
                 learner = QPolicy(self.engine, HOUSE_SIZES, kind, training=True)
                 game = play(self.engine, board, (learner, self.opponent), 12)
                 self.assertEqual(game["banners"], [1, 0])
-                learner.finish(game, 0)
+                self.assertEqual(learner.finish(game, 0), 1 + WIN_BONUS)
                 self.assertIsNone(learner.pending)
+                self.assertEqual(learner.episode_return, 0.0)
                 self.assertEqual(len(learner.table), 1)
                 self.assertAlmostEqual(next(iter(learner.table.values())), ALPHA * (1 + WIN_BONUS))
 

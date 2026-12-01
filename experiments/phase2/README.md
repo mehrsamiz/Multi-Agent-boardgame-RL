@@ -18,6 +18,25 @@ python -m experiments.phase2 train --agent hybrid --episodes 25 --run-dir experi
 python -m experiments.phase2 evaluate --agent hybrid --boards 5 --run-dir experiments/phase2/runs/smoke
 ```
 
+Run any of these commands to train just one of the four agents. The Q-learning agents accept `--episodes`. The offline agent accepts `--generations` and `--fitness-boards`.
+
+```bash
+python -m experiments.phase2 train --agent exact
+python -m experiments.phase2 train --agent compact
+python -m experiments.phase2 train --agent hybrid
+python -m experiments.phase2 train --agent offline
+```
+
+## Evaluate released checkpoints
+
+Extract `phase2-checkpoints.zip` into `experiments/phase2/runs/reference/`. The release also includes the full per-game JSON report from the evaluation below. These JSON checkpoints belong to `experiments.phase2`. The course-era pickle tables were unavailable. [Phase 2 reference release](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
+
+```bash
+python -m experiments.phase2 evaluate --run-dir experiments/phase2/runs/reference
+```
+
+Add `--phase1-agent ../AI-minimax-game-agent/my_agent.py` to include the hand-tuned opponent. [Pinned source and setup](../../docs/benchmark.md#phase-1-baseline)
+
 ## Training and evaluation
 
 - Exact uses the two sets of owned banners and the move’s board location. Compact uses the two banner counts and whether the candidate move gains a banner. Hybrid adds six move and board features. Compact and Hybrid identify candidate actions by house and cards captured.
@@ -29,14 +48,25 @@ Pass `--phase1-agent PATH` to add the historical hand-tuned opponent. Its source
 
 An empty experiment Q-table assigns the same value to every legal move and breaks ties uniformly, so it makes the same choices as Random with the same move seeds. The offline reference uses the experiment’s corrected evaluator with the original default coefficients.
 
-Checkpoints and full game reports stay in the local run directory. To reproduce the reference run, train with the defaults and evaluate with the pinned Phase 1 source.
+## Learning curves
+
+Training writes an `*-training.json` file for each agent and records the matching checkpoint hash. For each Q-learning agent, the plot uses a trailing 200-game mean of the sum of rewards in an episode. It shows higher end-of-run than initial mean returns for Compact and Hybrid, with variation throughout training. The offline panel plots the best candidate’s training score on each generation’s sampled boards.
+
+```bash
+python -m pip install matplotlib
+python -m experiments.phase2.plot_learning
+```
+
+Use `--run-dir experiments/phase2/runs/reference` to plot the released histories. [Reference figure](../../docs/learning-curves.png)
+
+## Reference run results
+
+To reproduce the reference run by training fresh checkpoints, use the defaults and evaluate with the pinned Phase 1 source.
 
 ```bash
 python -m experiments.phase2 train
 python -m experiments.phase2 evaluate --phase1-agent ../AI-minimax-game-agent/my_agent.py
 ```
-
-## Reference run results
 
 Run with Python 3.12.14, training seed `20251201`, and evaluation seed
 `20251202`. Each matchup used 500 mirrored boards, for 18,000 games across

@@ -69,24 +69,27 @@ def training_game(engine, board, learner, opponent, seat, move_seed):
 def train_q(engine, name, random_policy, args):
     learner = QPolicy(engine, HOUSE_SIZES, name, training=True)
     wins = 0
+    returns = []
     schedule = board_seeds(args.seed, args.episodes)
     for index, (board_seed, move_seed) in enumerate(schedule):
         learner.epsilon = max(0.05, 0.25 * (1 - index / args.episodes))
         seat = index % 2
         board = starting_board(engine, MANIFEST, board_seed)
         game = training_game(engine, board, learner, random_policy, seat, move_seed)
-        learner.finish(game, seat)
+        returns.append(learner.finish(game, seat))
         wins += game["winner"] == seat
         if (index + 1) % 500 == 0 or index + 1 == args.episodes:
             print(f"{name}: {index + 1}/{args.episodes} games, {len(learner.table)} entries", flush=True)
-    return dict(episodes=args.episodes, alpha=ALPHA, gamma=GAMMA, win_bonus=WIN_BONUS,
-                exploration=[0.25, 0.05], wins_during_training=wins, table=list(learner.table.items()))
+    checkpoint = dict(episodes=args.episodes, alpha=ALPHA, gamma=GAMMA, win_bonus=WIN_BONUS,
+                      exploration=[0.25, 0.05], wins_during_training=wins, table=list(learner.table.items()))
+    return checkpoint, returns
 
 
 def train_offline(engine, random_policy, defaults, args):
     rng = random.Random(args.seed)
     population = [defaults] + [dict(zip(defaults, (rng.random() for _ in defaults))) for _ in range(POPULATION - 1)]
     schedule = board_seeds(args.seed, args.generations * args.fitness_boards)
+    fitness_history = []
     for generation in range(args.generations):
         start = generation * args.fitness_boards
         boards = [(starting_board(engine, MANIFEST, bs), ms) for bs, ms in schedule[start:start + args.fitness_boards]]
@@ -102,15 +105,17 @@ def train_offline(engine, random_policy, defaults, args):
 
         ranked = sorted(((fitness(weights), weights) for weights in population), key=lambda item: -item[0])
         points, best = ranked[0]
+        fitness_history.append(points / (2 * args.fitness_boards))
         print(f"offline: generation {generation + 1}/{args.generations}, best training score "
-              f"{points / (2 * args.fitness_boards):.1%}", flush=True)
+              f"{fitness_history[-1]:.1%}", flush=True)
         elites = [weights for _, weights in ranked[:ELITES]]
         population = elites.copy()
         for _ in range(POPULATION - ELITES):
             a, b = rng.sample(elites, 2)
             child = {key: min(1.0, max(0.0, (a[key] + b[key]) / 2 + rng.gauss(0, 0.12))) for key in defaults}
             population.append(child)
-    return dict(generations=args.generations, population=POPULATION, fitness_boards=args.fitness_boards, weights=best)
+    checkpoint = dict(generations=args.generations, population=POPULATION, fitness_boards=args.fitness_boards, weights=best)
+    return checkpoint, fitness_history
 
 
 def read_policy(engine, run_dir, name):
@@ -211,10 +216,15 @@ def main():
         return
 
     for name in args.agent or AGENTS:
-        trained = (train_offline(engine, random_policy, defaults, args) if name == "offline"
-                   else train_q(engine, name, random_policy, args))
+        trained, history = (train_offline(engine, random_policy, defaults, args) if name == "offline"
+                            else train_q(engine, name, random_policy, args))
         output = args.run_dir / f"{name}.json"
         write_json(output, dict(version=FORMAT_VERSION, agent=name, seed=args.seed, board_source=source, **trained))
+        metric = "best_training_score" if name == "offline" else "episode_return"
+        write_json(args.run_dir / f"{name}-training.json", dict(
+            version=FORMAT_VERSION, agent=name, seed=args.seed, metric=metric, values=history,
+            checkpoint_sha256=sha256(output.read_bytes()).hexdigest(),
+        ))
         print(f"Checkpoint written to {output}", flush=True)
 
 

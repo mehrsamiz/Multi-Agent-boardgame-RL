@@ -1,0 +1,86 @@
+{
+  "Stark": [
+    "Arya",
+    "Bran",
+    "Catelyn",
+    "Eddard",
+    "Lyanna",
+    "Rickon",
+    "Robb",
+    "Sansa"
+  ],
+  "Greyjoy": [
+    "Aeron",
+    "Asha",
+    "Balon",
+    "Euron",
+    "Rodrik",
+    "Theon",
+    "Victarion"
+  ],
+  "Lannister": [
+    "Cersei",
+    "Jaime",
+    "Joffrey",
+    "Kevan",
+    "Tyrion",
+    "Tywin"
+  ],
+  "Targaryen": [
+    "Aegon 1",
+    "Aerys",
+    "Daenerys",
+    "Rhaegar",
+    "Viserys"
+  ],
+  "Baratheon": [
+    "Renly",
+    "Robert",
+    "Shireen",
+    "Stannis"
+  ],
+  "Tyrell": [
+    "Garlan",
+    "Margaery",
+    "Olenna"
+  ],
+  "Tully": [
+    "Edmure",
+    "Hoster"
+  ],
+  "No House": [
+    "Varys"
+  ],
+  "Companion": {
+    "Gendry": {
+      "Row": 0,
+      "Column": 7.5,
+      "Choice": 0
+    },
+    "Jaqen": {
+      "Row": 4,
+      "Column": 6,
+      "Choice": 3
+    },
+    "Jon": {
+      "Row": 0,
+      "Column": 6,
+      "Choice": 1
+    },
+    "Melisandre": {
+      "Row": 4,
+      "Column": 7.5,
+      "Choice": 0
+    },
+    "Ramsay": {
+      "Row": 2,
+      "Column": 6,
+      "Choice": 2
+    },
+    "Sandor": {
+      "Row": 2,
+      "Column": 7.5,
+      "Choice": 1
+    }
+  }
+}

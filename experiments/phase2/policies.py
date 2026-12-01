@@ -77,6 +77,7 @@ class QPolicy:
         self.training = training
         self.epsilon = 0.0
         self.pending = None
+        self.episode_return = 0.0
 
     def candidates(self, cards, active, opponent, companions, own, rival):
         moves = self.engine.get_possible_moves(cards)
@@ -100,6 +101,7 @@ class QPolicy:
         key, previous_margin = self.pending
         old = self.table.get(key, 0.0)
         reward = margin - previous_margin + WIN_BONUS * outcome
+        self.episode_return += reward
         self.table[key] = old + ALPHA * (reward + GAMMA * next_value - old)
 
     def finish(self, game, seat):
@@ -107,6 +109,9 @@ class QPolicy:
         outcome = 0 if game["winner"] is None else (1 if game["winner"] == seat else -1)
         self.observe(banners[seat] - banners[1 - seat], outcome=outcome)
         self.pending = None
+        total = self.episode_return
+        self.episode_return = 0.0
+        return total
 
     def get_move(self, cards, active, opponent, companions, choose_companion):
         if choose_companion:

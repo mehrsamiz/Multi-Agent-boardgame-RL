@@ -2,7 +2,7 @@
 
 How much board information does a tabular agent need to play well? This project compares three Q-learning representations and an offline evolutionary policy in *Hand of the King*, a two-player strategy game designed by Bruno Cathala. On a 6×6 board, a move changes which cards are reachable and can shift control of a house banner. The project began as a Phase 2 artificial intelligence course project in Winter 2025.
 
-## What the experiment found
+## Trained results
 
 The reference run evaluated fresh checkpoints over **18,000 held-out games**. Each of the 18 matchups used the same 500 starting boards, with each board played twice and the starting player swapped. Wins count as one point and draws as half. Parentheses show paired 95% bootstrap confidence intervals.
 
@@ -13,7 +13,7 @@ The reference run evaluated fresh checkpoints over **18,000 held-out games**. Ea
 | Hybrid Q-learning | 1,765 | 68.0% (65.1–70.8%) | 47.0% (43.8–50.0%) |
 | Offline evolutionary policy | — | 83.4% (81.2–85.4%) | **63.5% (60.6–66.4%)** |
 
-Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results)
+Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results) · [Download trained checkpoints](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
 
 ## Experimental design
 
@@ -28,7 +28,22 @@ Compact used about one third as many table entries as Hybrid and scored 49.2% he
 - **Evaluation.** Training and evaluation use disjoint board seeds. Evaluation freezes Q-tables and disables epsilon exploration. All four policies use the same seeded strategy for companion choices, so their learned decisions are on board moves.
 - **Reproducibility.** The headless runner records per-game outcomes, decision times, invalid moves, forfeits, board and action seeds, and checkpoint hashes. [Training protocol and settings](experiments/phase2/README.md)
 
-## Run the experiment
+## Learning curves
+
+![Moving average of game return for the three Q-learning agents, with a separate plot of best evolutionary training score by generation](docs/learning-curves.png)
+
+Episode return sums the training rewards within a game. The plot uses a trailing 200-game mean for Q-learning. The offline panel reports the best candidate’s score on the training boards for each generation. [Plot command and training histories](experiments/phase2/README.md#learning-curves)
+
+## Play the game
+
+From the repository root, install the graphical dependencies and start a human-versus-Random game. Run `python main.py` for two human players.
+
+```bash
+python -m pip install pygame numpy "moviepy<2"
+python main.py --player1 human --player2 random_agent
+```
+
+## Train and evaluate
 
 Use Python 3.10 or later. From the repository root, run the following in a terminal. The experiment uses the Python standard library.
 
@@ -37,7 +52,7 @@ python -m experiments.phase2 train
 python -m experiments.phase2 evaluate
 ```
 
-Checkpoints and the evaluation report are written to `experiments/phase2/runs/default/`. To reproduce the hand-tuned comparison, pass `--phase1-agent PATH` to `evaluate` with the pinned Phase 1 source. [Opponent setup](docs/benchmark.md#phase-1-baseline)
+Checkpoints and the evaluation report are written to `experiments/phase2/runs/default/`. Use `train --agent exact`, `train --agent compact`, `train --agent hybrid`, or `train --agent offline` to select one learner. To reproduce the hand-tuned comparison, pass `--phase1-agent PATH` to `evaluate` with the pinned Phase 1 source. [Training commands](experiments/phase2/README.md#run-locally) · [Opponent setup](docs/benchmark.md#phase-1-baseline)
 
 ## Further reading
 

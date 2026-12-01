@@ -1,5 +1,7 @@
 # Head-to-head benchmark
 
+The original course-agent runs and the trained follow-up use different policy implementations. The trained follow-up has its own evaluator, saved checkpoints, and training curves. [Trained results](#trained-phase-2-results)
+
 From the repository root, run `python benchmark_agents.py --boards 1 --json smoke.json`
 to test all six agents. The benchmark runs without Pygame. Install NumPy to include
 the hybrid agent. The online genetic agent evolves weights on each turn and takes
@@ -63,6 +65,20 @@ python benchmark_agents.py --boards 100 --seed 42 \
   --untrained agents.generic_offline_training \
   --json baseline-results.json
 ```
+
+### Trained Phase 2 results
+
+The follow-up evaluated fresh checkpoints on 500 held-out mirrored boards per matchup. Scores below give the first agent’s score rate and paired 95% bootstrap interval. Use the follow-up runner for these checkpoints.
+
+| Trained agent | Opponent | Score | 95% CI |
+| --- | --- | ---: | ---: |
+| Exact | Random | 49.3% | 46.3%–52.4% |
+| Compact | Random | 68.1% | 65.2%–71.0% |
+| Hybrid | Random | 68.0% | 65.1%–70.8% |
+| Offline evolution | Same evaluator with default weights | 54.7% | 51.6%–57.7% |
+| Offline evolution | Phase 1 hand-tuned heuristic | 63.5% | 60.6%–66.4% |
+
+[Full trained results and commands](../experiments/phase2/README.md#reference-run-results) · [Release checkpoints](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
 
 ### Phase 1 baseline
 

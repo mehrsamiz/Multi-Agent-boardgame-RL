@@ -1,156 +1,87 @@
 # Course-era Phase 2 design notes
 
-These notes preserve the original course project description. The later training implementation and measurements are documented in the [Phase 2 experiment](../experiments/phase2/README.md).
+This document describes the original agents for the Winter 2025 artificial intelligence course project. The training follow-up has its own policy implementations and results. [Trained Phase 2 experiment](../experiments/phase2/README.md)
 
-[![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/framework-Pygame-green.svg)](https://www.pygame.org/)
-[![Paradigm](https://img.shields.io/badge/paradigm-RL%20%26%20Evolutionary-orange.svg)](https://en.wikipedia.org/wiki/Reinforcement_learning)
+## State abstraction
 
->  **Academic Context:** Final Course Project (Phase 2) — Artificial Intelligence, Winter 2025 (Jan–Feb)\
->  **Core Paradigm:** Model-Free Tabular RL vs. Global Evolutionary Optimization
-
-
-This repository contains an advanced Artificial Intelligence benchmark suite implemented for the complex combinatorial board game **Hand of the King** (based on the original tabletop design by Bruno Cathala). The project explores the boundaries between model-free **Temporal-Difference Reinforcement Learning (Q-Learning)** and **Global Evolutionary Parameter Optimization (Genetic Algorithms)** when subjected to severe state-space combinatorics, non-linear heuristic spaces, and multi-phase stochastic decision boundaries (Companion Cards).
-
-The core codebase shifts away from simple hand-tuned heuristic baselines toward highly adaptive agents that balance long-term expected returns with immediate multi-tiered tactical advantages.
-
----
-
-## 🔬 State-Space Abstraction vs. Exploding Combinatorics
-
-When dealing with a grid-based combinatorial game on a $6 \times 6$ layout with 36 discrete cards partitioned across 7 distinct houses with varying frequencies, tracking the exact grid state configuration results in an unmanageable state-space explosion ($>36!$). This repository serves as an empirical study on mitigating the **Curse of Dimensionality** using two fundamentally distinct algorithmic paradigms:
+*Hand of the King* uses a 6×6 board with 35 house cards and Varys. A move changes the accessible row and column, the player’s card holdings, and potentially who controls a banner. The course project compared ways to represent these decisions without storing a separate value for each complete board arrangement.
 
 ```text
-                                  [ Environment State (6x6 Grid) ]
-                                                 │
-                   ┌─────────────────────────────┴─────────────────────────────┐
-                   ▼                                                           ▼
-    [ Paradigm 1: Evolutionary Policy ]                        [ Paradigm 2: Tabular Reinforcement Learning ]
-                   │                                                           │
-        Real-Valued Chromosomes                                   State Abstraction & Compression
-    (Global Heuristic Parameter Search)                                        │
-                   │                                     ┌─────────────────────┼─────────────────────┐
-        ┌──────────┴──────────┐                          ▼                     ▼                     ▼
-        ▼                     ▼                  [ Exact Tabular ]     [ Compact State ]     [ 6D Feature Hybrid ]
-  [ Static Weight ]   [ Combinatorial Trees ]    Permutation-Invariant   3D Sparse Vector    Dense Topographic Mapping
-    Vector Search        Deterministic Look-Ahead    Canonical Banners     Pure MDP Utilities      Shaped Multi-Tiered Rewards
-
+                         Hand of the King
+                         /              \
+          Tabular Q-learning          Evolutionary search
+          /        |        \          /                \
+       Exact    Compact    Hybrid    Per-move search   Offline weights
+       Banners  Counts     Features                    and companion scoring
 ```
 
-### 1. The Reinforcement Learning Frontier
+## Tabular Q-learning
 
-* **Canonical Macro-Structural Mapping (`q_learning_exact.py`)**: Exploits structural symmetry by reducing the grid to an ordered, permutation-invariant canonical form tracking only player and opponent banner distributions. This provides absolute structural tracking at macro levels while discarding localized grid noise.
-* **Severe State Aggregation (`q_learning_compact.py`)**: Compresses thousands of physical states into a dense 3D discrete matrix focused solely on immediate capture potential and absolute banner counts. This maximizes policy generalization and forces immediate tabular convergence.
-* **Feature-Engineered Approximation (`q_learning_hybrid.py`)**: Projects the board state onto a 6-dimensional topographic feature space, tracking house monopoly thresholds, asset velocities, and rival advantage metrics.
+### Exact
 
-### 2. The Evolutionary Frontier
+The intended state was a pair of sorted sets of banners controlled by the active player and opponent. The board position of the target card served as the action key.
 
-* **Artificial Chromosome Scaling (`genetic_heuristic.py`)**: Uses a population-driven search to discover optimal scalar parameters across a set of interconnected tactical dimensions (e.g., board flexibility, tactical blocking, and house rarity).
-* **Deterministic Combinatorial Tree Search (`generic_offline_training.py`)**: Solves the problem of delayed multi-phase companion interactions by embedding an exact, exhaustive look-ahead tree search inside an evolutionary offline training loop. This eliminates random fallbacks and greedily optimizes complex card mechanics.
+```math
+s = \left(\operatorname{sort}(B_{\mathrm{player}}),\ \operatorname{sort}(B_{\mathrm{opponent}})\right).
+```
 
----
+The update uses the immediate reward and the highest estimated value among the legal next actions. Here, $\alpha$ is the learning rate and $\gamma$ is the discount factor.
 
-##  Core Architecture & Agent Framework
+```math
+Q(s,a) \gets Q(s,a) + \alpha \left[r + \gamma \max_{a'} Q(s',a') - Q(s,a)\right].
+```
 
-### 1. Canonical Exact State Q-Learning (`q_learning_exact.py`)
+### Compact
 
-* **Paradigm**: Exact Tabular Q-Learning utilizing macro-structural transitions.
-* **State Encoding**: Employs an ordered layout of controlled houses to construct a permutation-invariant string representation:
-$$s = \left( \text{sort}(B_{player}), \text{sort}(B_{opponent}) \right)$$
+Compact groups positions by the two banner counts and a binary indicator for whether the candidate move gains a banner. The result is a smaller feature space that can assign the same state to different boards.
 
+```math
+\phi(s,a) = \left(N_{\mathrm{player}},\ N_{\mathrm{opponent}},\ \mathbf{1}_{\mathrm{banner\ gain}}\right).
+```
 
-This structure eliminates redundant state configurations for identical asset portfolios.
-* **Update Dynamics**: Implements off-policy Bellman bootstrapping:
-$$Q(s, a) \leftarrow Q(s, a) + \alpha \left[ r + \gamma \max_{a'} Q(s', a') - Q(s, a) \right]$$
+The intended reward was ten points for each banner of net change between the two players. The original implementation applies a one-step update toward the reward.
 
+### Hybrid
 
-* **Architecture**: Built with a dual-mode pipeline that transitions smoothly between real-time inference loops and a decoupled offline self-play training architecture.
+Hybrid used six candidate features: change in banner ownership, whether the house is secured, opponent cards in that house, original house size, current banner margin, and whether the move clears a house. Its planned reward combined four signals.
 
-### 2. Minimalist Compact Q-Learning (`q_learning_compact.py`)
+```math
+r = 15\,\Delta B_{\mathrm{player}}
+    + 8\,\mathbf{1}_{\mathrm{secure}}
+    + 4\,\mathbf{1}_{\mathrm{disrupt}}
+    + 5\,\Delta M.
+```
 
-* **Paradigm**: Tabular Reinforcement Learning via Extreme State Aggregation.
-* **State Mapping**: Maps sparse board conditions into a low-dimensional 3D vector:
-$$\phi(s) = \begin{bmatrix} N_{\text{player banners}} & N_{\text{opponent banners}} & I_{\text{banner gain bit}} \end{bmatrix}$$
+Here $\Delta B_{\mathrm{player}}$ counts newly acquired banners, $\Delta M$ is the positive change in banner margin, and the indicators mark crossing a house majority threshold or reducing the opponent’s holdings in the selected house.
 
+### Exploration and persistence
 
-This aggressive compression forces ultra-fast policy convergence by mapping highly distinct grid states to core strategic primitives.
-* **Reward Signal**: Relies on an unshaped environmental reward metric based solely on banner differentials ($\pm 10$ points per banner transition), preventing local sub-optimal convergence caused by heuristic biases.
-* **TD Update Isolation**: Utilizes a single-step local Temporal-Difference (TD-0) update rule. By omitting multi-step look-ahead chains, it prevents feature-variance propagation from destabilizing the heavily aggregated state space.
+All three course-era policies used epsilon-greedy selection. Exact used $\epsilon=0.15$. Compact and Hybrid used $\epsilon=0.10$ and $0.05$, respectively, with optimistic initial values of $20$ and $30$ for unseen entries. Optimistic values can favor exploring unvisited actions. Exact and Compact loaded local pickle tables and registered an exit handler to save updates.
 
-### 3. Feature-Engineered Hybrid Agent (`q_learning_hybrid.py`)
+## Evolutionary agents
 
-* **Paradigm**: Topographic Feature-Engineered Q-Learning.
-* **State Abstraction**: Maps environment states into a dense 6-dimensional feature vector:
-1. `h_banner_gain_val`: Instantaneous delta in player banner ownership.
-2. `h_secure`: Binary flag indicating if the house acquisition surpasses the strict mathematical monopoly threshold ($>\lfloor N_{\text{house}} / 2 \rfloor$).
-3. `h_opp_house_val`: Counter tracking opposing card concentration within the target house.
-4. `h_priority`: Base house scarcity factor derived from the maximum initial card distribution.
-5. `h_winning`: Absolute margin of banner dominance.
-6. `h_companion_val`: End-state trigger checking if the move completely exhausts a house to yield a companion asset.
+The per-move genetic agent evolves seven weights for banner control, strategic houses, blocking, rarity, cards collected, board flexibility, and clearing a house to earn a companion. The course configuration uses 20 candidates, 50 generations, and a mutation probability of 0.1. Companion choices use random sampling.
 
+The offline agent uses six weighted features, including house security and card alignment. For a companion choice, it scores a generated set of candidates. Ramsay and Jaqen enumeration is capped at 20 combinations each.
 
-* **Reward Function**: Implements a comprehensive, shaped reward system:
-$$R = 15 \cdot \Delta \mathcal{B} + 8 \cdot \mathbf{1}_{\text{monopoly}} + 4 \cdot \mathbf{1}_{\text{disrupt}} + 5 \cdot \Delta \text{margin}$$
+```math
+a^{\star}_{\mathrm{companion}}
+    = \underset{a \in \mathcal{A}_{\mathrm{candidates}}}{\operatorname{arg\,max}}
+      f_{\mathrm{eval}}(a,\mathbf{w}).
+```
 
+The legacy offline trainer used 20 candidates, 15 generations, and a mutation probability of 0.15. The follow-up experiment uses a separate, corrected fitness calculation based on official game outcomes.
 
-* **Forward Simulation Engine**: Runs an explicit look-ahead forward simulation across the action space to compute $\max_{a'} Q(s', a')$ for true Bellman optimality updates.
+## Original agent comparison
 
-### 4. Evolutionary Real-Valued Heuristic (`genetic_heuristic.py`)
+| Agent | Representation | Course-era search or exploration | Companion choices |
+| --- | --- | --- | --- |
+| Exact | Owned-banner sets and board locations | Epsilon-greedy, 0.15 | Random sampling |
+| Compact | Banner counts and gain flag | Epsilon-greedy, 0.10, optimistic value 20 | Sampled candidates |
+| Hybrid | Six tactical features | Epsilon-greedy, 0.05, optimistic value 30 | Sampled candidates |
+| Genetic heuristic | Seven heuristic weights | Genetic search before each board move | Random sampling |
+| Offline evolution | Six heuristic weights | Offline genetic search | Heuristic scoring over generated candidates |
 
-* **Paradigm**: Real-Valued Genetic Algorithm for Parameter Optimization.
-* **Chromosome Structure**: Models high-level gameplay strategies as a 7-gene dictionary of real-valued scalar weights:
-$$\mathbf{w} = \{ \text{banners}, \text{strategic}, \text{block}, \text{rare}, \text{cards}, \text{flexibility}, \text{companion} \}$$
+## Implementation limitations
 
-
-* **Heuristic Scoring Engine**: Evaluates immediate board moves by scaling key game features against the evolved chromosome:
-* *Flexibility Metric*: Grants higher scores if Varys rests within the central $4 \times 4$ sub-grid, preserving high directional branching factors for future turns.
-* *Tactical Blocking*: Detects and weights moves that interrupt opponent houses with $\geq 2$ cards.
-* *Companion Acquisition*: Awards a bonus when a house is completely exhausted to trigger companion card actions.
-
-
-* **Evolutionary Operators**: Uses a population size of 20 over 50 generations with uniform stochastic crossover and a random gene mutation rate of **0.1**.
-
-### 5. Multi-Phase Evolutionary Combinatorial Tree (`generic_offline_training.py`)
-
-* **Paradigm**: Hybrid Genetic Algorithm integrated with Exact Combinatorial Action Trees.
-* **The Companion Phase Problem**: Traditional heuristic models fail when companion cards (e.g., *Jon Snow, Ramsay Bolton, Jaqen H'ghar*) introduce multi-phase action selections. This agent completely eliminates stochastic fallbacks during these complex choice environments.
-* **Combinatorial Search Expansion**: When a companion phase triggers, the agent expands the entire valid action-state tree:
-$$a^*_{\text{companion}} = \arg\max_{a \in A_{\text{tree}}} f_{\text{eval}}(a \,|\, \mathbf{w}_{\text{optimized}})$$
-
-
-For high-cardinality splits (e.g., *Ramsay*), it caps the expansion at 20 distinct combinations to control computational overhead.
-* **Spatial Concentration Evaluation (`h_house_loc`)**: Tracks rows and columns across the $6 \times 6$ layout to measure the physical concentration of target houses, allowing it to predict and prioritize sweep movements.
-
----
-
-##  Strategic Exploration & Convergence Mechanics
-
-Rather than relying on fixed heuristic fallbacks or simple exploration constraints, the reinforcement learning models drive autonomous exploration through **Optimistic Initial Values**:
-
-* **Optimistic Bounds**: Unvisited state-action pairs are initialized with an artificially elevated value ($Q_0 = 20.0$ or $Q_0 = 30.0$).
-* **Exploration Drive**: This initialization creates an inherent, variance-free curiosity mechanism. The agent is mathematically driven to explore unvisited trajectories via negative TD-error gradients, eliminating the need for rigid $\epsilon$-greedy decay curves during training phases.
-
----
-
-##  Core Infrastructure Features
-
-### Asynchronous Runtime Persistence Engine
-
-To maintain training continuity across independent runs or long tournament phases, the reinforcement learning agents feature an automated, binary state serialization pipeline:
-
-* Uses high-velocity binary serialization protocols (`pickle`) to back up internal tabular data.
-* Integrates directly into the Python runtime interpreter using native `atexit` registries. This guarantees that dynamically updating tabular structures are safely saved to disk upon execution termination without manual checkpoint commands.
-
----
-
-##  Comparative Paradigm Analysis
-
-| Algorithmic Agent | State Vector Type | Reward Signal Paradigm | Exploration Engine | Multi-Phase Companion Handling |
-| --- | --- | --- | --- | --- |
-| **Exact Q-Learning** (`q_learning_exact`) | Permutation-Invariant Sorted Tuples | Banner Delta Multiplier ($\times 10$) | $\epsilon$-Greedy Strategy (**0.15**) | Random Sample Selection Loop |
-| **Compact Q-Learning** (`q_learning_compact`) | 3D Sparse Aggregation | Pure Environmental Unshaped | Optimistic Initial Value ($Q_0 = 20.0$) | Random Trajectory Sampling |
-| **Hybrid Q-Learning** (`q_learning_hybrid`) | 6D Topographic Projection | Shaped Multi-Tiered Rewards | Optimistic Value Gradient ($Q_0 = 30.0$) | Forward Look-Ahead Evaluation |
-| **Genetic Heuristic** (`genetic_heuristic`) | Real-Valued 7-Gene Chromosome | Scaled Feature Utility | Uniform Stochastic Mutation (**0.1**) | Spatial Flexibility Metric |
-| **Evolutionary Tree** (`generic_offline_training`) | Linear Parameter Weight Matrix | Deterministic Structural Fitness | Generational Evolutionary Search (**0.15**) | Exhaustive Deterministic Tree |
-
----
+The original Q-learning code sometimes used the length or keys of the banner dictionary, which contains all seven houses throughout the game. Those expressions missed changes in banner ownership. The original offline fitness also compared the lengths of those dictionaries, so it returned zero even for a winning game. The follow-up learns from actual banner ownership and scored outcomes. Its training curves summarize one run and its held-out results are reported separately. [Phase 2 training protocol](../experiments/phase2/README.md)
