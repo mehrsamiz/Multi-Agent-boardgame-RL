@@ -8,6 +8,7 @@ __pycache__/
 *.json
 !checkpoints/offline-supplied.json
 !agents/*.json   # Exclude configurations inside the agents folder if necessary
+experiments/phase2/runs/
 
 # Environment & IDE configurations
 .venv/

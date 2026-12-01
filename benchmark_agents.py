@@ -286,6 +286,25 @@ def summarize(games, name, method):
     return summary
 
 
+def load_engine(repo):
+    # main imports graphics eagerly. Headless callers only use its game functions.
+    sys.path.insert(0, str(repo))
+    with patch.dict(sys.modules, {"pygraphics": ModuleType("pygraphics")}):
+        engine = importlib.import_module("main")
+    sys.modules["main"] = engine
+    return engine
+
+
+def mirrored_matchup(engine, boards, seeds, agents, method):
+    a, b = agents
+    games = []
+    for (board_seed, move_seed), board in zip(seeds, boards, strict=True):
+        for seats in ((a, b), (b, a)):
+            game = play(engine, board, [agents[name] for name in seats], move_seed)
+            games.append(dict(game, seats=seats, board_seed=board_seed, move_seed=move_seed))
+    return dict(agents=[a, b], scores={name: summarize(games, name, method) for name in (a, b)}, games=games)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         "Without --agent, includes the six repository agents. The online genetic agent is slow. "
@@ -359,12 +378,7 @@ def main():
         if args.json.resolve() in {path.resolve() for path in protected}:
             parser.error("choose a report path that differs from the manifest and checkpoint paths")
 
-    # main imports graphics eagerly. The game functions below never call it.
-    sys.path.insert(0, str(repo))
-    with patch.dict(sys.modules, {"pygraphics": ModuleType("pygraphics")}):
-        engine = importlib.import_module("main")
-    # patch.dict restores the module cache, so retain the imported public game module.
-    sys.modules["main"] = engine
+    engine = load_engine(repo)
     agents, policies = {}, {}
     for label, module in modules.items():
         agents[label], policies[label] = load_agent(module, checkpoints.get(label), phase1_path)
@@ -382,13 +396,9 @@ def main():
     matchups = []
     for a, b in combinations(modules, 2):
         print(f"Running {a} vs {b} ...", flush=True)
-        games = []
-        for (board_seed, move_seed), board in zip(seeds, boards):
-            for seats in ((a, b), (b, a)):
-                game = play(engine, board, [agents[name] for name in seats], move_seed)
-                games.append(dict(game, seats=seats, board_seed=board_seed, move_seed=move_seed))
-        scores = {name: summarize(games, name, args.ci) for name in (a, b)}
-        matchups.append(dict(agents=[a, b], scores=scores, games=games))
+        matchup = mirrored_matchup(engine, boards, seeds, {a: agents[a], b: agents[b]}, args.ci)
+        matchups.append(matchup)
+        scores = matchup["scores"]
         result = scores[a]
         ci = result["score_rate_ci95"]
         ci_text = f" (95% {result['score_rate_ci95_method']} CI {ci[0]:.1%} to {ci[1]:.1%})" if ci else ""
