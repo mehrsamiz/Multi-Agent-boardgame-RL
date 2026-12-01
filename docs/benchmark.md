@@ -78,7 +78,7 @@ The follow-up evaluated fresh checkpoints on 500 held-out mirrored boards per ma
 | Offline evolution | Same evaluator with default weights | 54.7% | 51.6%–57.7% |
 | Offline evolution | Phase 1 hand-tuned heuristic | 63.5% | 60.6%–66.4% |
 
-[Full trained results and commands](../experiments/phase2/README.md#reference-run-results) · [Release checkpoints](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
+[Full trained results and commands](../experiments/phase2/README.md#reference-run-results) · [Trained checkpoint bundle](../checkpoints/phase2-reference.zip)
 
 ### Phase 1 baseline
 

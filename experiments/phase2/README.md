@@ -27,9 +27,9 @@ python -m experiments.phase2 train --agent hybrid
 python -m experiments.phase2 train --agent offline
 ```
 
-## Evaluate released checkpoints
+## Evaluate archived checkpoints
 
-Extract `phase2-checkpoints.zip` into `experiments/phase2/runs/reference/`. The release also includes the full per-game JSON report from the evaluation below. These JSON checkpoints belong to `experiments.phase2`. The course-era pickle tables were unavailable. [Phase 2 reference release](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
+Extract `checkpoints/phase2-reference.zip` into `experiments/phase2/runs/reference/`. These JSON checkpoints belong to `experiments.phase2`. The course-era pickle tables were unavailable. [Checkpoint bundle and training histories](../../checkpoints/phase2-reference.zip) · [Compressed per-game evaluation JSON](reference-evaluation.json.gz)
 
 ```bash
 python -m experiments.phase2 evaluate --run-dir experiments/phase2/runs/reference
@@ -57,7 +57,7 @@ python -m pip install matplotlib
 python -m experiments.phase2.plot_learning
 ```
 
-Use `--run-dir experiments/phase2/runs/reference` to plot the released histories. [Reference figure](../../docs/learning-curves.png)
+Use `--run-dir experiments/phase2/runs/reference` to plot the archived histories. [Reference figure](../../docs/learning-curves.png)
 
 ## Reference run results
 

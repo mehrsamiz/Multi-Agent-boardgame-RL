@@ -13,7 +13,7 @@ The reference run evaluated fresh checkpoints over **18,000 held-out games**. Ea
 | Hybrid Q-learning | 1,765 | 68.0% (65.1–70.8%) | 47.0% (43.8–50.0%) |
 | Offline evolutionary policy | — | 83.4% (81.2–85.4%) | **63.5% (60.6–66.4%)** |
 
-Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results) · [Download trained checkpoints](https://github.com/mehrsamiz/Multi-Agent-boardgame-RL/releases/tag/phase2-reference-v1)
+Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results) · [Trained checkpoint bundle](checkpoints/phase2-reference.zip)
 
 ## Experimental design
 
