@@ -1,20 +1,46 @@
-# Hand of the King AI — Phase 2
+# State Abstraction and Policy Learning in Hand of the King
 
-This project compares tabular Q-learning and evolutionary policies for *Hand of the King*, designed by Bruno Cathala. It began as a Phase 2 artificial intelligence course project in Winter 2025.
+How much board information does a tabular agent need to play well? This project compares three Q-learning representations and an offline evolutionary policy in *Hand of the King*, a two-player strategy game designed by Bruno Cathala. On a 6×6 board, a move changes which cards are reachable and can shift control of a house banner. The project began as a Phase 2 artificial intelligence course project in Winter 2025.
 
-## Train and evaluate
+## What the experiment found
 
-Open this repository in PyCharm with Python 3.10 or later. Run these commands in the PyCharm terminal from the repository root. The experiment runs headlessly with the Python standard library.
+The reference run evaluated fresh checkpoints over **18,000 held-out games**. Each of the 18 matchups used the same 500 starting boards, with each board played twice and the starting player swapped. Wins count as one point and draws as half. Parentheses show paired 95% bootstrap confidence intervals.
+
+| Trained agent | Q-table entries | vs. Random | vs. hand-tuned heuristic |
+| --- | ---: | ---: | ---: |
+| Exact Q-learning | 15,905 | 49.3% (46.3–52.4%) | 34.5% (31.6–37.5%) |
+| Compact Q-learning | 631 | 68.1% (65.2–71.0%) | 48.6% (45.5–51.8%) |
+| Hybrid Q-learning | 1,765 | 68.0% (65.1–70.8%) | 47.0% (43.8–50.0%) |
+| Offline evolutionary policy | — | 83.4% (81.2–85.4%) | **63.5% (60.6–66.4%)** |
+
+Compact used about one third as many table entries as Hybrid and scored 49.2% head-to-head against it (46.0–52.2%). The evolved policy scored 54.7% (51.6–57.7%) against the same evaluator with its default weights. These are results from one seeded training run. [Full matchup results](experiments/phase2/README.md#reference-run-results)
+
+## Experimental design
+
+| Policy | Representation or search |
+| --- | --- |
+| Exact | Both players’ sets of owned banners, with actions keyed by board location. |
+| Compact | Both banner counts and predicted banner gain, with actions keyed by house and capture size. |
+| Hybrid | Six tactical features, including predicted banner gain, house security, and whether the move clears a house. Uses the same action keys as Compact. |
+| Offline evolutionary | Genetic search over six weights for a one-move lookahead evaluator. |
+
+- **Training.** Each Q-learning agent played 3,000 games against Random, alternating seats and learning from changes in banner margin and the official outcome. The evolutionary policy used eight generations and mirrored games against Random to score candidate weights.
+- **Evaluation.** Training and evaluation use disjoint board seeds. Evaluation freezes Q-tables and disables epsilon exploration. All four policies use the same seeded strategy for companion choices, so their learned decisions are on board moves.
+- **Reproducibility.** The headless runner records per-game outcomes, decision times, invalid moves, forfeits, board and action seeds, and checkpoint hashes. [Training protocol and settings](experiments/phase2/README.md)
+
+## Run the experiment
+
+Use Python 3.10 or later. From the repository root, run the following in a terminal. The experiment uses the Python standard library.
 
 ```bash
 python -m experiments.phase2 train
 python -m experiments.phase2 evaluate
 ```
 
-Training saves checkpoints, and evaluation plays 500 held-out boards per matchup with the seats swapped. Both commands write to `experiments/phase2/runs/default/`.
+Checkpoints and the evaluation report are written to `experiments/phase2/runs/default/`. To reproduce the hand-tuned comparison, pass `--phase1-agent PATH` to `evaluate` with the pinned Phase 1 source. [Opponent setup](docs/benchmark.md#phase-1-baseline)
 
-## Project guides
+## Further reading
 
-- Training settings, PyCharm run configurations, and new results. [Phase 2 experiment](experiments/phase2/README.md)
-- Original agent benchmarks and reproduction instructions. [Benchmark guide](docs/benchmark.md)
-- Original course architecture and agent descriptions. [Course design notes](docs/course-design.md)
+- The original project explanation, including state encodings, reward definitions, and agent architecture. [Course design notes](docs/course-design.md)
+- Historical untrained and supplied-checkpoint results, plus the standalone tournament runner. [Benchmark guide](docs/benchmark.md)
+- Implementation, commands for individual agents, and the complete follow-up results. [Phase 2 experiment](experiments/phase2/README.md)

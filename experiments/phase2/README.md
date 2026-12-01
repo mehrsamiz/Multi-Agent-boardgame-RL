@@ -2,16 +2,14 @@
 
 This follow-up trains Exact, Compact, and Hybrid Q-learning policies and an offline evolutionary policy using the repository’s game rules. Its checkpoint format belongs to this experiment. [Original agent benchmarks](../../docs/benchmark.md)
 
-## Run in PyCharm
+## Run locally
 
-Open the repository root as the project and select a Python 3.10+ interpreter. Run the following in PyCharm’s terminal. The experiment has no third-party dependencies.
+Use Python 3.10 or later and run these commands from the repository root. The experiment uses the Python standard library.
 
 ```bash
 python -m experiments.phase2 train
 python -m experiments.phase2 evaluate
 ```
-
-To use PyCharm’s Run button, create a **Python** run configuration. Select **Module name**, enter `experiments.phase2`, set the working directory to the repository root, and set **Parameters** to `train` or `evaluate`.
 
 Try a short run first to check your setup. `--run-dir` keeps each experiment’s files together and `--agent` selects a subset. The commands below produce a checkpoint and a report in `experiments/phase2/runs/smoke/`.
 
