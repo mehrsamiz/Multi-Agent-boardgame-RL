@@ -22,7 +22,7 @@ This document describes the original agents for the Winter 2025 artificial intel
 The intended state was a pair of sorted sets of banners controlled by the active player and opponent. The board position of the target card served as the action key.
 
 ```math
-s = \left(\operatorname{sort}(B_{\mathrm{player}}),\ \operatorname{sort}(B_{\mathrm{opponent}})\right).
+s = \left(\mathrm{sort}(B_{\mathrm{player}}),\ \mathrm{sort}(B_{\mathrm{opponent}})\right).
 ```
 
 The update uses the immediate reward and the highest estimated value among the legal next actions. Here, $\alpha$ is the learning rate and $\gamma$ is the discount factor.
@@ -66,8 +66,7 @@ The offline agent uses six weighted features, including house security and card 
 
 ```math
 a^{\star}_{\mathrm{companion}}
-    = \underset{a \in \mathcal{A}_{\mathrm{candidates}}}{\operatorname{arg\,max}}
-      f_{\mathrm{eval}}(a,\mathbf{w}).
+    = \arg\max_{a \in \mathcal{A}_{\mathrm{candidates}}} f_{\mathrm{eval}}(a,\mathbf{w}).
 ```
 
 The legacy offline trainer used 20 candidates, 15 generations, and a mutation probability of 0.15. The follow-up experiment uses a separate, corrected fitness calculation based on official game outcomes.
